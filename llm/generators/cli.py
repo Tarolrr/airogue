@@ -7,12 +7,10 @@ import os
 import sys
 import json
 import argparse
+from pathlib import Path
 from typing import Optional
-try:
-    import dotenv
-except ImportError:  # python-dotenv is not a direct project dependency.
-    dotenv = None
 
+from config.loader import load_env_file, load_env_files
 # Handle imports for both package import and direct execution
 try:
     from llm.generators.world_generator import WorldGenerator
@@ -28,30 +26,13 @@ except ImportError:
 
 
 def load_environment_file(path: str) -> None:
-    """Load a simple ``KEY=VALUE`` environment file without extra packages."""
-    if dotenv is not None:
-        dotenv.load_dotenv(path)
-        return
-
-    with open(path, encoding="utf-8") as env_file:
-        for line in env_file:
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+    """Load a ``KEY=VALUE`` environment file (never overrides variables that are already set)."""
+    load_env_file(Path(path))
 
 
 def setup_environment():
-    """Load environment variables from .env file if it exists."""
-    # First try to load from a .env file in the current directory
-    if os.path.exists(".env"):
-        load_environment_file(".env")
-    
-    # Also check for a .env file in the user's home directory
-    home_env = os.path.join(os.path.expanduser("~"), ".airogue.env")
-    if os.path.exists(home_env):
-        load_environment_file(home_env)
+    """Load ``./.env`` and ``~/.airogue.env`` if they exist."""
+    load_env_files()
 
 
 def generate_world(api_key: Optional[str] = None, output_path: Optional[str] = None, temperature: float = 1.0):

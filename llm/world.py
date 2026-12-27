@@ -4,6 +4,7 @@ This module wraps the new modular world generator for backward compatibility.
 It uses the same interface as the original World class but delegates to the
 WorldGenerator class for the actual generation logic.
 """
+import logging
 import os
 from typing import Any, Dict, List, Optional, Union
 
@@ -11,6 +12,8 @@ from colored import attr, fg
 
 from .models import GameMechanics, Items, Themes, WorldModel
 from .generators.world_generator import WorldGenerator
+
+logger = logging.getLogger(__name__)
 
 
 class World:
@@ -34,9 +37,8 @@ class World:
         # Create the actual generator
         self.generator = WorldGenerator(api_key=api_key)
         
-        # For logging purposes
-        if hasattr(self.generator.llm, "__str__"):
-            print(self.generator.llm)
+        # Create the chat model now so a missing API key fails at construction.
+        logger.debug("chat model: %s", self.generator.llm)
 
     def theme(self) -> str:
         """Generate a theme for the game.
@@ -99,11 +101,14 @@ class World:
         Returns:
             A list of items.
         """
-        # Convert dictionary to GameMechanics object if necessary
-        if isinstance(game_mechanic, dict):
-            game_mechanic = GameMechanics(mechanics=[game_mechanic])
-            
-        return self.generator.generate_items(game_mechanic)
+        # The generator takes a list of mechanic dictionaries.
+        if isinstance(game_mechanic, GameMechanics):
+            mechanics = [m.model_dump() for m in game_mechanic.mechanics]
+        elif isinstance(game_mechanic, dict):
+            mechanics = [game_mechanic]
+        else:
+            mechanics = list(game_mechanic)
+        return self.generator.generate_items(mechanics)
     
     def generate_world(self) -> WorldModel:
         """Generate a complete world model.
@@ -148,70 +153,3 @@ class World:
 
         # print(fg("cyan") + "  - ", end="")
         # print(fg("blue") + str(item))
-
-# Simple command-line interface if run directly
-if __name__ == "__main__":
-    import sys
-    import argparse
-    import dotenv
-    
-    # First try to load .env files
-    if os.path.exists(".env"):
-        dotenv.load_dotenv()
-        
-    home_env = os.path.join(os.path.expanduser("~"), ".airogue.env")
-    if os.path.exists(home_env):
-        dotenv.load_dotenv(home_env)
-        
-    # Parse command line arguments
-    parser = argparse.ArgumentParser(description="Generate a roguelike game world")
-    parser.add_argument("--api-key", type=str, help="OpenAI API key (if not provided, will use OPENAI_API_KEY env var)")
-    parser.add_argument("--env-file", type=str, help="Path to .env file with OPENAI_API_KEY")
-    args = parser.parse_args()
-    
-    # Load from specific env file if provided
-    if args.env_file and os.path.exists(args.env_file):
-        dotenv.load_dotenv(args.env_file)
-        
-    # Get API key
-    api_key = args.api_key or os.environ.get("OPENAI_API_KEY")
-    
-    if not api_key:
-        print("Error: No OpenAI API key provided. Use one of these methods:")
-        print("1. Set the OPENAI_API_KEY environment variable")
-        print("2. Create a .env file with OPENAI_API_KEY=your-key")
-        print("3. Create a ~/.airogue.env file with OPENAI_API_KEY=your-key")
-        print("4. Use the --api-key command line argument")
-        print("5. Specify a custom .env file with --env-file")
-        sys.exit(1)
-        
-    # Initialize the world with the API key
-    world = World(None, api_key=api_key)
-    
-    # Generate content step by step
-    theme = world.theme()
-    print(f"Theme: {theme}")
-    
-    title = world.generate_title(theme)
-    print(f"Title: {title}")
-    
-    plot = world.generate_plot(theme, title)
-    print(f"Plot: {plot}")
-    
-    game_mechanics = world.generate_game_mechanics(theme, title, plot)
-    print("Game Mechanics:")
-    for mechanic in game_mechanics:
-        print(f"- {mechanic}")
-        
-    # Generate items for each game mechanic
-    total_items = []
-    for mechanic in game_mechanics:
-        items = world.generate_items(mechanic)
-        total_items.extend(items)
-        
-    print("Items:")
-    for item in total_items:
-        print(f"- {item['name']} [{item['ascii_symbol']}]: {item['description']}")
-        
-    # Print the complete world
-    world.print_world(theme, title, plot, game_mechanics, total_items)

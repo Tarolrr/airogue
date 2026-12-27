@@ -21,20 +21,8 @@ class SelectRandomThemeParser(JsonOutputParser):
 class ThemeGenerator(BaseGenerator):
     """Generator for game themes."""
     
-    def __init__(self, api_key: Optional[str] = None, model: str = "gpt-4.1-nano-2025-04-14", temperature: float = 1.0):
-        """
-        Initialize the theme generator.
-        
-        Args:
-            api_key: Optional OpenAI API key. If None, will use the OPENAI_API_KEY environment variable.
-            model: The OpenAI model to use.
-            temperature: Temperature for generation (0.0 to 2.0).
-        """
-        super().__init__(api_key, model, temperature)
-        
-        # Initialize parsers
-        self.theme_parser = SelectRandomThemeParser()
-        
+    theme_parser = SelectRandomThemeParser()
+
     def generate_single(self, context: Optional[Dict[str, Any]] = None) -> str:
         """
         Generate a single theme based on optional context.

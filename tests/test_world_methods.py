@@ -49,7 +49,7 @@ def test_generate_items_wraps_single_mechanic_mapping(world_and_generator):
     generator.generate_items.return_value = [{"name": "Sword", "ascii_symbol": "/", "description": "A weapon"}]
 
     assert world.generate_items(mechanic)[0]["name"] == "Sword"
-    generator.generate_items.assert_called_once_with(GameMechanics(mechanics=[mechanic]))
+    generator.generate_items.assert_called_once_with([mechanic])
 
 
 def test_generate_world_delegates_complete_model(world_and_generator):

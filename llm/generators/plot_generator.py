@@ -2,7 +2,6 @@
 Plot generator module that provides functionality for generating game plots.
 This extracts plot generation from the original WorldGenerator into a focused component.
 """
-from typing import Optional
 
 from langchain_core.output_parsers import StrOutputParser
 
@@ -11,17 +10,6 @@ from .base import BaseGenerator
 
 class PlotGenerator(BaseGenerator):
     """Generator for game plots based on themes and titles."""
-    
-    def __init__(self, api_key: Optional[str] = None, model: str = "gpt-4.1-nano-2025-04-14", temperature: float = 1.0):
-        """
-        Initialize the plot generator.
-        
-        Args:
-            api_key: Optional OpenAI API key. If None, will use the OPENAI_API_KEY environment variable.
-            model: The OpenAI model to use.
-            temperature: Temperature for generation (0.0 to 2.0).
-        """
-        super().__init__(api_key, model, temperature)
     
     def generate(self, theme: str, title: str) -> str:
         """

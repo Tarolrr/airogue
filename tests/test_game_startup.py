@@ -11,6 +11,7 @@ import tcod.event
 
 import g
 import main
+from config import AppConfig
 from game.components import Graphic, Position
 from game.states import InGame
 from game.tags import IsPlayer, OnMap
@@ -81,11 +82,12 @@ def test_main_draws_a_frame_and_releases_context_on_quit(monkeypatch, game_world
     context = RecordingContext(console)
     calls = 0
 
-    def new_world() -> tcod.ecs.Registry:
+    def new_world(*args: Any, **kwargs: Any) -> tcod.ecs.Registry:
         nonlocal calls
         calls += 1
         return game_world
 
+    monkeypatch.setattr(main, "resolve_world_model", lambda config: None)
     monkeypatch.setattr(main.game.world_tools, "new_world", new_world)
     monkeypatch.setattr(main.tcod.console, "Console", lambda width, height: console)
     monkeypatch.setattr(main.tcod.tileset, "load_tilesheet", lambda *args, **kwargs: object())
@@ -102,7 +104,7 @@ def test_main_draws_a_frame_and_releases_context_on_quit(monkeypatch, game_world
     monkeypatch.setattr(main.tcod.event, "wait", wait)
 
     with pytest.raises(SystemExit):
-        main.main()
+        main.main(AppConfig())
 
     assert calls == 1
     assert context.entered
@@ -116,14 +118,15 @@ def test_main_releases_context_when_present_fails(monkeypatch, game_world) -> No
     console = tcod.console.Console(80, 50)
     error = RuntimeError("present failed")
     context = RecordingContext(console, present_error=error)
-    monkeypatch.setattr(main.game.world_tools, "new_world", lambda: game_world)
+    monkeypatch.setattr(main, "resolve_world_model", lambda config: None)
+    monkeypatch.setattr(main.game.world_tools, "new_world", lambda *args, **kwargs: game_world)
     monkeypatch.setattr(main.tcod.console, "Console", lambda width, height: console)
     monkeypatch.setattr(main.tcod.tileset, "load_tilesheet", lambda *args, **kwargs: object())
     monkeypatch.setattr(main.tcod.tileset, "procedural_block_elements", lambda **kwargs: None)
     monkeypatch.setattr(main.tcod.context, "new", lambda **kwargs: context)
 
     with pytest.raises(RuntimeError, match="present failed"):
-        main.main()
+        main.main(AppConfig())
 
     assert context.exited
 
@@ -135,3 +138,33 @@ def test_quit_does_not_query_an_incomplete_registry(game_world) -> None:
 
     with pytest.raises(SystemExit):
         InGame().on_event(tcod.event.Quit())
+
+
+def test_real_world_keys_move_player_and_draw_status() -> None:
+    """Real generated world + real InGame: keys change state, the frame shows map and status."""
+    from config import GameSettings
+    from game.engine import GameSession
+    from game.world_tools import new_world
+
+    g.world = new_world(settings=GameSettings(seed=3, wall_density=0.0))
+    state = InGame()
+    before = GameSession(g.world).snapshot().player
+
+    def key(sym: tcod.event.KeySym) -> tcod.event.KeyDown:
+        return tcod.event.KeyDown(scancode=0, sym=sym, mod=tcod.event.Modifier(0))
+
+    state.on_event(key(tcod.event.KeySym.RIGHT))
+    state.on_event(key(tcod.event.KeySym.j))
+    state.on_event(key(tcod.event.KeySym.PERIOD))
+    snap = GameSession(g.world).snapshot()
+    assert snap.player == (before[0] + 1, before[1] + 1) and snap.turn == 3
+
+    console = tcod.console.Console(80, 50)
+    state.on_draw(console)
+    assert console.rgb["ch"][snap.player[1], snap.player[0]] == ord("@")
+    assert console.rgb["ch"][0, 0] == ord("#")  # border wall
+    bottom = "".join(chr(c) for c in console.rgb["ch"][49])
+    assert "turn 3" in bottom and f"items 0/{snap.items_total}" in bottom
+
+    with pytest.raises(SystemExit):
+        state.on_event(key(tcod.event.KeySym.ESCAPE))

@@ -15,6 +15,12 @@ def pytest_addoption(parser):
         default=False,
         help="run tests that require a real OpenAI API connection",
     )
+    parser.addoption(
+        "--run-requires-acp",
+        action="store_true",
+        default=False,
+        help="run tests that start the real ACP agent configured for this host (uses a Claude subscription)",
+    )
 
 # Test data fixtures
 @pytest.fixture
@@ -115,6 +121,9 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers", "requires_openai_api: marks tests that require the OpenAI API"
     )
+    config.addinivalue_line(
+        "markers", "requires_acp: marks tests that start the real ACP agent (opt-in)"
+    )
 
 
 def pytest_sessionstart(session):
@@ -124,16 +133,27 @@ def pytest_sessionstart(session):
     a socket cannot silently make a paid API request.  The explicit OpenAI
     opt-in keeps the manually run end-to-end tests available.
     """
-    if session.config.getoption("--run-requires-openai-api"):
+    if session.config.getoption("--run-requires-openai-api") or session.config.getoption("--run-requires-acp"):
         return
 
     original_socket = socket.socket
 
+    loopback = {"127.0.0.1", "::1", "localhost"}
+
+    def is_local(address) -> bool:
+        # Unix sockets (str/bytes paths) and loopback TCP stay allowed: the local
+        # game server tests need them and they cannot reach a paid API.
+        return not isinstance(address, tuple) or address[0] in loopback
+
     class OfflineSocket(original_socket):
         def connect(self, address):
+            if is_local(address):
+                return super().connect(address)
             raise RuntimeError("Network access is disabled during offline tests")
 
         def connect_ex(self, address):
+            if is_local(address):
+                return super().connect_ex(address)
             raise RuntimeError("Network access is disabled during offline tests")
 
     socket.socket = OfflineSocket
@@ -148,6 +168,12 @@ def pytest_collection_modifyitems(config, items):
         for item in items:
             if "requires_openai_api" in item.keywords:
                 item.add_marker(skip_openai)
+
+    if not config.getoption("--run-requires-acp"):
+        skip_acp = pytest.mark.skip(reason="need --run-requires-acp option to run")
+        for item in items:
+            if "requires_acp" in item.keywords:
+                item.add_marker(skip_acp)
 
     for item in items:
         # Mark integration tests
