@@ -1,64 +1,80 @@
-"""Functions for working with worlds."""
+"""Build a playable ECS world from a :class:`WorldModel`."""
 from __future__ import annotations
-import json
-from random import Random, choice
+
+from random import Random
+from typing import Optional
 
 from tcod.ecs import Registry
 
-from game.components import Gold, Graphic, Position, Name, Description
-from game.tags import IsActor, IsItem, IsPlayer, OnMap
-from llm.world import World, WorldModel
-from game.slots import set_value, change_value, end_game
+from config import GameSettings
+from game.components import (
+    Description,
+    Graphic,
+    Inventory,
+    MessageLog,
+    Name,
+    Position,
+    Progress,
+    WorldInfo,
+)
+from game.mapgen import generate_walls
+from game.tags import IsActor, IsItem, IsPlayer, IsWall, OnMap
+from llm.models import WorldModel
+from llm.offline import sample_world
+
+ITEM_COLOR = (255, 255, 0)
+WALL_COLOR = (110, 110, 130)
 
 
-def new_world() -> Registry:
-    """Return a freshly generated world."""
+def new_world(
+    world_model: Optional[WorldModel] = None,
+    settings: Optional[GameSettings] = None,
+    rng: Optional[Random] = None,
+) -> Registry:
+    """Return a fresh world: walled map, player, and items taken from ``world_model``.
+
+    Falls back to the built-in sample world when ``world_model`` is omitted.
+    Items are placed only on cells the player can reach.
+    """
+    settings = settings or GameSettings()
+    world_model = world_model or sample_world()
+    rng = rng or Random(settings.seed)
+    width, height = settings.map_width, settings.map_height
+
     world = Registry()
+    world[None].components[Random] = rng
+    start = (width // 2, height // 2)
 
-    rng = world[None].components[Random] = Random()
+    walls = generate_walls(width, height, settings.wall_density, rng, start)
+    for x, y in sorted(walls):
+        wall = world[object()]
+        wall.components[Position] = Position(x, y)
+        wall.components[Graphic] = Graphic(ord("#"), fg=WALL_COLOR)
+        wall.tags |= {IsWall, OnMap}
 
     player = world[object()]
-    player.components[Position] = Position(5, 5)
+    player.components[Position] = Position(*start)
     player.components[Graphic] = Graphic(ord("@"))
-    player.components[Gold] = 0
-    player.tags |= {IsPlayer, IsActor}
+    player.components[Name] = "You"
+    player.components[Inventory] = Inventory()
+    player.tags |= {IsPlayer, IsActor, OnMap}
 
-
-    llmworld = World(None)
-    # world_model = llmworld.generate_world()
-    with open("world_model.json", "r") as f:
-        world_model = WorldModel(**json.load(f))
-
-    game_entity = world["Game"]
-    game_entity.components["main"] = world_model.global_entities["Game"].components[0]
-    game_entity.components["main"].signals["game_start"].emit()
-    game_entity.components["main"].slots["set_value"] = set_value
-    game_entity.components["main"].slots["change_value"] = change_value
-    game_entity.components["main"].slots["end_game"] = end_game
-
-    for name, entity in world_model.global_entities.items():
-        if name == "Game":
-            continue
-        entity = world[name]
-        # entity.components = ent.components
-        for comp in entity.components:
-            entity.components[comp.name] = comp
-        # entity.tags = {IsActor}
-    world_model.print()
-    # for _ in range(10):
-    #     gold = world[object()]
-    #     gold.components[Position] = Position(rng.randint(0, 20), rng.randint(0, 20))
-    #     gold.components[Graphic] = Graphic(ord("$"), fg=(255, 255, 0))
-    #     gold.components[Gold] = rng.randint(1, 10)
-    #     gold.tags |= {IsItem}
-
-    for _ in range(20):
-        item_model = choice(world_model.items.items)
+    free = [(x, y) for x in range(1, width - 1) for y in range(1, height - 1) if (x, y) not in walls and (x, y) != start]
+    rng.shuffle(free)
+    templates = world_model.items.items
+    count = min(settings.item_count, len(free)) if templates else 0
+    for index in range(count):
+        template = templates[index % len(templates)] if index < len(templates) else rng.choice(templates)
         item = world[object()]
-        item.components[Position] = Position(rng.randint(0, 20), rng.randint(0, 20))
-        item.components[Graphic] = Graphic(ord(item_model.ascii_symbol), fg=(255, 255, 0))
-        item.components[Name] = item_model.name
-        item.components[Description] = item_model.description
+        item.components[Position] = Position(*free[index])
+        item.components[Graphic] = Graphic(ord(template.ascii_symbol), fg=ITEM_COLOR)
+        item.components[Name] = template.name
+        item.components[Description] = template.description
         item.tags |= {IsItem, OnMap}
 
+    mechanics = tuple(f"{m.name}: {m.description}" for m in world_model.mechanics.mechanics)
+    world[None].components[WorldInfo] = WorldInfo(world_model.title, world_model.theme, world_model.plot, mechanics)
+    world[None].components[Progress] = Progress(total_items=count, width=width, height=height)
+    log = world[None].components[MessageLog] = MessageLog(limit=settings.message_log_size)
+    log.add(f"{world_model.title}. Collect all {count} items.")
     return world

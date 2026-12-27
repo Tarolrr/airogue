@@ -5,7 +5,9 @@ for themes, plots, mechanics, and items.
 """
 from typing import Any, Dict, List, Optional
 
-from .base import BaseGenerator
+from config.schema import LLMSettings
+
+from .base import DEFAULT_MODEL, BaseGenerator
 from .theme_generator import ThemeGenerator
 from .title_generator import TitleGenerator
 from .plot_generator import PlotGenerator
@@ -21,25 +23,28 @@ class WorldGenerator(BaseGenerator):
     """Generator for complete game worlds including theme, plot, mechanics and items.
     This class orchestrates the generation process using specialized generators."""
     
-    def __init__(self, api_key: Optional[str] = None, model: str = "gpt-4.1-nano-2025-04-14", temperature: float = 1.0):
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        model: str = DEFAULT_MODEL,
+        temperature: float = 1.0,
+        *,
+        settings: Optional[LLMSettings] = None,
+    ):
+        """Create the orchestrator; all sub-generators share this generator's chat model.
+
+        Pass ``settings`` (from the application config) or the legacy
+        ``api_key``/``model``/``temperature`` OpenAI arguments.
         """
-        Initialize the world generator.
-        
-        Args:
-            api_key: Optional OpenAI API key. If None, will use the OPENAI_API_KEY environment variable.
-            model: The OpenAI model to use.
-            temperature: Temperature for generation (0.0 to 2.0).
-        """
-        super().__init__(api_key, model, temperature)
+        super().__init__(api_key, model, temperature, settings=settings)
         self.design_doc = ""
-        
-        # Initialize component generators
-        self.theme_generator = ThemeGenerator(api_key, model, temperature)
-        self.title_generator = TitleGenerator(api_key, model, temperature)
-        self.plot_generator = PlotGenerator(api_key, model, temperature)
-        self.mechanics_generator = MechanicsGenerator(api_key, model, temperature)
-        self.item_generator = ItemGenerator(api_key, model, temperature)
-    
+
+        self.theme_generator = ThemeGenerator(settings=self.settings, parent=self)
+        self.title_generator = TitleGenerator(settings=self.settings, parent=self)
+        self.plot_generator = PlotGenerator(settings=self.settings, parent=self)
+        self.mechanics_generator = MechanicsGenerator(settings=self.settings, parent=self)
+        self.item_generator = ItemGenerator(settings=self.settings, parent=self)
+
     def generate_themes(self) -> Dict[str, List[str]]:
         """
         Generate a list of potential game themes.
@@ -118,7 +123,7 @@ class WorldGenerator(BaseGenerator):
         
         self.design_doc += f"Items: {len(items)} items generated\n"
         for item in items:
-            self.design_doc += f"- {item['name']} [{item['symbol']}]: {item['description']}\n"
+            self.design_doc += f"- {item['name']} [{item.get('ascii_symbol', '?')}]: {item['description']}\n"
         
         return items
     
@@ -152,57 +157,3 @@ class WorldGenerator(BaseGenerator):
             mechanics={"mechanics": mechanics},
             items={"items": items}
         )
-
-
-def main(api_key: Optional[str] = None, context: Optional[str] = None):
-    """
-    Run the world generator as a standalone tool.
-    
-    Args:
-        api_key: Optional OpenAI API key. If None, will use OPENAI_API_KEY environment variable.
-    """
-    generator = WorldGenerator(api_key=api_key)
-    print("Generating world...")
-    world = generator.generate(context=context)
-    
-    # Print the generated world
-    print("\n===== GENERATED WORLD =====\n")
-    print(f"Theme: {world.theme}")
-    print(f"Title: {world.title}")
-    print(f"Plot: {world.plot}")
-    
-    print("\nGame Mechanics:")
-    for mechanic in world.mechanics.mechanics:
-        print(f"- {mechanic.name}: {mechanic.description}")
-    
-    print("\nItems:")
-    for item in world.items.items:
-        print(f"- {item.name} [{item.ascii_symbol}]: {item.description}")
-    
-    return world
-
-
-if __name__ == "__main__":
-    import os
-    import argparse
-    
-    parser = argparse.ArgumentParser(description="Generate a roguelike game world")
-    parser.add_argument("--api-key", type=str, help="OpenAI API key (if not provided, will use OPENAI_API_KEY env var)")
-    parser.add_argument("--context", type=str, help="Context for the world generator")
-    parser.add_argument("--output", type=str, help="Output file path for the generated world (JSON format)")
-    args = parser.parse_args()
-    
-    api_key = args.api_key or os.environ.get("OPENAI_API_KEY")
-    
-    if not api_key:
-        print("Error: No OpenAI API key provided. Either set the OPENAI_API_KEY environment variable or use --api-key.")
-        exit(1)
-    
-    world = main(api_key, args.context)
-    
-    # Save to file if output path specified
-    if args.output:
-        import json
-        with open(args.output, "w") as f:
-            f.write(world.json(indent=2))
-        print(f"\nWorld saved to {args.output}")

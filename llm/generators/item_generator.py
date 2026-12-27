@@ -2,7 +2,7 @@
 Item generator module that provides functionality for generating game items.
 This extracts item generation from the original WorldGenerator into a focused component.
 """
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from langchain.output_parsers import OutputFixingParser, PydanticOutputParser
 from langchain_core.output_parsers import JsonOutputParser
@@ -14,23 +14,10 @@ from ..models import Items
 class ItemGenerator(BaseGenerator):
     """Generator for game items based on mechanics."""
     
-    def __init__(self, api_key: Optional[str] = None, model: str = "gpt-4.1-nano-2025-04-14", temperature: float = 1.0):
-        """
-        Initialize the item generator.
-        
-        Args:
-            api_key: Optional OpenAI API key. If None, will use the OPENAI_API_KEY environment variable.
-            model: The OpenAI model to use.
-            temperature: Temperature for generation (0.0 to 2.0).
-        """
-        super().__init__(api_key, model, temperature)
-        
-        # Initialize parser
-        self.item_parser = OutputFixingParser.from_llm(
-            llm=self.llm,
-            parser=PydanticOutputParser(pydantic_object=Items)
-        )
-    
+    @property
+    def item_parser(self):
+        return OutputFixingParser.from_llm(llm=self.llm, parser=PydanticOutputParser(pydantic_object=Items))
+
     def generate(self, mechanics: List[Dict[str, str]]) -> List[Dict[str, Any]]:
         """
         Generate items supporting the provided mechanics.
@@ -110,6 +97,6 @@ if __name__ == "__main__":
     
     print(f"Generated {len(items)} items:")
     for i, item in enumerate(items, 1):
-        print(f"\n{i}. {item['name']} [{item['symbol']}] - {item['rarity']}")
+        print(f"\n{i}. {item['name']} [{item['ascii_symbol']}] - {item.get('rarity', '')}")
         print(f"   Description: {item['description']}")
-        print(f"   Supports mechanic: {item['mechanic']}")
+        print(f"   Supports mechanic: {item.get('mechanic', '')}")

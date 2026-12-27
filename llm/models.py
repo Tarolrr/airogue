@@ -2,7 +2,7 @@ from typing import Any, Dict, List, Union
 
 from colored import attr, fg
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 # Missing models needed by test fixtures
@@ -26,10 +26,23 @@ class Plot(BaseModel):
     setting_details: str = ""
 
 
+FALLBACK_SYMBOL = "?"
+
+
 class Item(BaseModel):
     name: str
-    ascii_symbol: str = Field(description="A single ASCII character representing the item")
+    ascii_symbol: str = Field(description="A single printable ASCII character representing the item")
     description: str
+    mechanic: str = ""
+    rarity: str = "common"
+
+    @field_validator("ascii_symbol", mode="before")
+    @classmethod
+    def _single_printable_ascii(cls, value: Any) -> str:
+        """LLMs return empty, multi-character or non-ASCII symbols; the game needs exactly one."""
+        text = str(value).strip() if value is not None else ""
+        char = text[:1]
+        return char if char and 32 < ord(char) < 127 else FALLBACK_SYMBOL
 
     def __str__(self):
         return f"[{self.ascii_symbol}] {self.name}: {self.description}"
@@ -53,6 +66,7 @@ class Items(BaseModel):
 class GameMechanic(BaseModel):
     name: str
     description: str
+    rules: str = ""
 
     def __str__(self):
         return f"{self.name}: {self.description}"

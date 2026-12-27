@@ -14,3 +14,5 @@ IsItem: Final = "IsItem"
 
 OnMap: Final = "OnMap"
 """Entity is on the map."""
+IsWall: Final = "IsWall"
+"""Impassable terrain."""

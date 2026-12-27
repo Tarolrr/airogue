@@ -161,3 +161,8 @@ cython_debug/
 
 # Visual Studio Code settings
 .vscode/
+
+# local
+airogue.yaml
+world_model.json
+.env
