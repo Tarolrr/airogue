@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AiRogue</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1 id="title">AiRogue</h1>
+  <span id="status" class="pill">connecting…</span>
+  <button id="new-game" type="button">New game</button>
+  <button id="lore-toggle" type="button">Lore</button>
+</header>
+<main>
+  <div id="stage"><canvas id="map" aria-label="Game map"></canvas>
+    <div id="overlay" hidden></div></div>
+  <aside>
+    <section><h2>Messages</h2><ul id="messages"></ul></section>
+    <section><h2>Inventory <span id="counter"></span></h2><ul id="inventory"></ul></section>
+    <section id="lore" hidden><h2>Lore</h2><p id="theme"></p><p id="plot"></p><ul id="mechanics"></ul></section>
+  </aside>
+</main>
+<div id="dpad" aria-label="Touch controls">
+  <button data-dx="-1" data-dy="-1">↖</button><button data-dx="0" data-dy="-1">↑</button><button data-dx="1" data-dy="-1">↗</button>
+  <button data-dx="-1" data-dy="0">←</button><button data-wait>·</button><button data-dx="1" data-dy="0">→</button>
+  <button data-dx="-1" data-dy="1">↙</button><button data-dx="0" data-dy="1">↓</button><button data-dx="1" data-dy="1">↘</button>
+</div>
+<script src="/static/client.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
